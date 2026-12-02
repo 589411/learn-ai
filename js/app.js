@@ -58,6 +58,16 @@
     if (window.YT && window.YT.Player) return res();
     window.onYouTubeIframeAPIReady = () => res();
   });
+  // 沒有中文字幕的影片，YouTube 可能自己挑到別國字幕（實測出現阿拉伯文）；改成自動翻成繁中（優先用英文軌，沒有就用第一軌當來源）。
+  // setOption('captions') 不在官方文件裡；失效時讀者仍可照提示從齒輪選單切換。每個播放器只設一次，不蓋掉讀者後來的選擇。
+  const autoZhSubs = yt => {
+    if (yt.zhDone || !yt.getOptions().includes('captions')) return;
+    const tracks = yt.getOption('captions', 'tracklist') || [];
+    const src = tracks.find(t => /^en/.test(t.languageCode)) || tracks[0];
+    if (!src) return;
+    yt.zhDone = true;
+    yt.setOption('captions', 'track', { languageCode: src.languageCode, translationLanguage: { languageCode: 'zh-Hant', languageName: '中文（繁體）' } });
+  };
   const P = {
     yt: null, ready: false, videoId: null, part: null, timer: null, cur: -2, onTick: null, pending: null,
     async mount(videoId, part, zhSubs) {
@@ -73,7 +83,8 @@
             this.ready = true; this.yt.setPlaybackRate(store.prefs.rate);
             if (this.pending != null) { this.seek(this.pending); this.pending = null; }
           },
-          onStateChange: e => { if (e.data === 1) this.start(); }
+          onStateChange: e => { if (e.data === 1) this.start(); },
+          onApiChange: e => { if (!zhSubs) autoZhSubs(e.target); }
         }
       });
     },
@@ -333,7 +344,7 @@
 
   const subTip = V => V.zhSubs
     ? '這支影片有繁體中文字幕。如果沒出現，點影片上的齒輪 → 字幕 → 選中文（繁體或台灣）。'
-    : '想看中文字幕：先按播放，點影片上的齒輪 → 字幕 → 自動翻譯 → 中文（繁體）。機器翻譯可能不準。';
+    : '播放後字幕會自動翻成中文（機器翻譯，可能不準）。如果沒出現，點影片上的齒輪 → 字幕 → 自動翻譯 → 中文（繁體）。';
 
   function tabWatch(V, k) {
     const part = V.parts[k], pr = store.prefs;
