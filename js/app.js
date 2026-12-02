@@ -127,8 +127,9 @@
   function renderHome(levelId) {
     P.destroy();
     if (levelId && levelById(levelId)) { store.prefs.level = levelId; save(); }
-    const lv = levelById(store.prefs.level) || DATA.levels[0];
-    const list = videosOf(lv.id);
+    const pref = levelById(store.prefs.level);
+    const lv = (pref && (levelId || !pref.section) ? pref : levelById('easy')) || DATA.levels[0];
+    const list = videosOf(lv.id), ladder = DATA.levels.filter(l => !l.section), sections = DATA.levels.filter(l => l.section);
     const last = store.last && DATA.videos.find(v => v.videoId === store.last.videoId);
     const minutes = vs => Math.round(vs.reduce((a, v) => a + v.duration, 0) / 60);
     app.innerHTML = `
@@ -142,7 +143,7 @@
         <span><small>繼續上次</small><b>${esc(last.titleZh)}</b><small>${levelById(last.level).unit === 'concept' ? `第 ${lessonNo(last, store.last.part)} 堂` : `第 ${store.last.part + 1} / ${last.parts.length} 段`}</small></span>
       </a>` : ''}
       <div class="levels" role="tablist" aria-label="難度">
-        ${DATA.levels.map((l, i) => `
+        ${ladder.map((l, i) => `
         <a class="level lv-${l.id}" role="tab" href="#/level/${l.id}" aria-selected="${l.id === lv.id}">
           <span class="bars" aria-hidden="true">${[0, 1, 2].map(k => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</span>
           <b>${esc(l.name)}</b>
@@ -150,6 +151,11 @@
           <small>${l.unit === 'concept' ? `${videosOf(l.id).reduce((a, v) => a + v.parts.length, 0)} 堂短課` : `${videosOf(l.id).length} 部影片`}</small>
         </a>`).join('')}
       </div>
+      ${sections.map(l => `
+      <a class="toolsbar lv-${l.id}" href="#/level/${l.id}" aria-selected="${l.id === lv.id}">
+        <span><b>${esc(l.name)}</b><span class="tagline">${esc(l.tagline)}</span></span>
+        <small>${videosOf(l.id).length} 部影片</small>
+      </a>`).join('')}
       <section class="track lv-${lv.id}">
         <header>
           <h2>${esc(lv.name)}路線</h2>
@@ -158,9 +164,10 @@
         </header>
         ${list.length && lv.unit === 'concept' ? conceptPath(lv.id) : list.length ? `<ol class="path">
           ${list.map((v, i) => {
+            const grp = lv.section && (i === 0 || list[i - 1].product !== v.product) ? PRODUCTS[v.product] : null;
             const pct = donePct(v);
             const next = v.parts.findIndex((_, k) => !store.done[`${v.videoId}/${k}`]);
-            return `<li>
+            return `${grp ? `</ol><h3 class="groupname">${esc(grp[0])}<small>${esc(grp[1])}</small></h3><ol class="path">` : ''}<li>
               <span class="step ${pct === 1 ? 'done' : ''}">${pct === 1 ? '✓' : i + 1}</span>
               <a class="vcard" href="#/v/${v.videoId}/${Math.max(0, next) + 1}/watch">
                 <span class="thumb"><img loading="lazy" src="${thumb(v.videoId)}" alt=""><span>${fmt(v.duration)}</span></span>
@@ -168,7 +175,7 @@
                   <b>${esc(v.titleZh)}</b>
                   <span class="en">${esc(v.title)}</span>
                   <span class="sum">${esc(v.summaryZh)}</span>
-                  <span class="meta">${esc(v.channel)}${v.year ? `・${v.year} 年的影片` : ''}・${v.parts.length} 段・${v.marks} 個重點</span>
+                  <span class="meta">${esc(v.channel)}${v.official === false ? '・非官方教學' : ''}${v.year ? `・${v.year} 年的影片` : ''}・${v.parts.length} 段・${v.marks} 個重點</span>
                   ${pct ? `<span class="bar"><i style="width:${Math.round(pct * 100)}%"></i></span>` : ''}
                 </span>
               </a>
@@ -188,6 +195,14 @@
         學習進度只存在這台裝置。<a href="https://lab.launchdock.app/">更多藍鴨實作案例 ↗</a>
       </footer>`;
   }
+
+  const PRODUCTS = {
+    claude: ['Claude（網頁與手機 App）', '先學怎麼開始用、連接你的信箱和雲端硬碟、整理專案'],
+    'claude-code': ['Claude Code（在電腦上動手做事）', '安裝、讓它記住你的規矩（CLAUDE.md）、教它新技能'],
+    chatgpt: ['ChatGPT', '開始提問、個人化設定、專案、連接 Google 雲端硬碟、排程任務'],
+    gemini: ['Gemini', 'Google 官方教學：在 Gmail 與文件裡用 Gemini、建立自己的 Gems、技能與設定'],
+    grok: ['Grok', 'xAI 官方沒有適合一般人的教學，這裡只收一支第三方入門']
+  };
 
   function conceptPath(level) {
     return `<ol class="path concepts">${conceptSeq(level).map(({ v, x, k, id }, n) => {
